@@ -152,6 +152,10 @@ function parseFlag(args, name) {
   return f ? f.split('=').slice(1).join('=') : undefined;
 }
 
+function firstPositionalArg(args) {
+  return args.find(a => !a.startsWith('--'));
+}
+
 // ─── Message framing: length-prefixed JSON ──────────────────────────────────
 
 function writeMessage(socket, obj) {
@@ -193,13 +197,18 @@ async function startDaemonProcess() {
 
   const userDataDir = process.env.WSO2I_USER_DATA_DIR
     || fs.mkdtempSync(path.join(os.tmpdir(), 'wso2ipw-'));
+  const openArg = process.env.WSO2I_OPEN_ARG;
 
   log(`Launching: ${appPath}`);
   log(`User data: ${userDataDir}`);
+  if (openArg) log(`Open arg: ${openArg}`);
 
   const app = await electron.launch({
     executablePath: appPath,
-    args: [`--user-data-dir=${userDataDir}`],
+    args: [
+      ...(openArg ? [openArg] : []),
+      `--user-data-dir=${userDataDir}`,
+    ],
   });
   app.on('close', () => log('Electron closed'));
   app.process().on('exit', code => log(`Electron exited: ${code}`));
@@ -624,7 +633,7 @@ function isDaemonRunning() {
   } catch { return false; }
 }
 
-function spawnDaemon(userDataDir) {
+function spawnDaemon(userDataDir, openArg) {
   return new Promise((resolve, reject) => {
     try {
       if (IS_WIN) execSync('taskkill /F /IM "WSO2 Integrator.exe"', { stdio: 'ignore' });
@@ -638,6 +647,7 @@ function spawnDaemon(userDataDir) {
     env.WSO2I_STATE_DIR = dir;
     env.WSO2I_ORIG_CWD = process.cwd();
     if (userDataDir) env.WSO2I_USER_DATA_DIR = userDataDir;
+    if (openArg) env.WSO2I_OPEN_ARG = openArg;
 
     const child = spawn(process.execPath, [import.meta.filename, '__daemon__'], {
       detached: true,
@@ -677,7 +687,8 @@ if (cmd === '__daemon__') {
 Usage: wso2ipw <command> [args]
 
 Commands:
-  open [--user-data-dir=p]      Launch app (fresh temp profile by default)
+  open [arg] [--user-data-dir=p]
+                                Launch app and optionally pass one arg to Electron
   snapshot                      Aria tree of both frames with prefixed refs
   click <g:|h:><ref> [--force]  Click element (auto --force for g:)
   dblclick <g:|h:><ref>         Double-click element
@@ -706,6 +717,8 @@ Environment:
   WSO2_INTEGRATOR_PATH  Path to Electron binary (auto-detected if unset)`);
 
 } else if (cmd === 'open') {
+  const openArg = firstPositionalArg(args);
+  const userDataDir = parseFlag(args, 'user-data-dir');
   const pid = isDaemonRunning();
   if (pid) {
     try {
@@ -720,11 +733,11 @@ Environment:
       try { fs.unlinkSync(SOCKET()); } catch {}
       try { fs.unlinkSync(PID_FILE()); } catch {}
       await new Promise(r => setTimeout(r, 2000));
-      await spawnDaemon(parseFlag(args, 'user-data-dir'));
+      await spawnDaemon(userDataDir, openArg);
       console.log(`WSO2 Integrator is ready. (restarted)\nLog: ${DAEMON_LOG()}`);
     }
   } else {
-    await spawnDaemon(parseFlag(args, 'user-data-dir'));
+    await spawnDaemon(userDataDir, openArg);
     console.log(`WSO2 Integrator is ready.\nLog: ${DAEMON_LOG()}`);
   }
 

@@ -14,12 +14,15 @@ WSO2 Integrator must be installed separately. `wso2ipw` auto-detects standard in
 
 ```bash
 wso2ipw open
+wso2ipw open /path/to/project
 wso2ipw snapshot
 wso2ipw click g:s1e29
 wso2ipw fill g:s2e33 "my-integration"
 wso2ipw screenshot page.png
 wso2ipw close
 ```
+
+`open` accepts an optional first positional argument and forwards it to the Electron app. This is useful for opening a specific workspace or path on launch.
 
 Refs require a frame prefix: `g:` (guest — extension webview) or `h:` (host — VS Code chrome).
 
